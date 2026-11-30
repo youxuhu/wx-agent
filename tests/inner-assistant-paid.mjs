@@ -1,6 +1,6 @@
 // Bounded NEW playground integration probe. Never reruns the frozen 48-scene study.
 import assert from 'node:assert/strict';import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';import {join} from 'node:path';import {tmpdir} from 'node:os';
-import {sdk,agentDir} from './helpers.mjs';import {fixture} from './inner-assistant-fixture.mjs';import {createAssistant} from '../assistants/inner/runtime.mjs';import {reviewSystem,validReview} from '../assistants/inner/play-loop.mjs';import {createCaller} from '../extensions/inner-loop/caller.mjs';
+import {sdk,agentDir} from './helpers.mjs';import {fixture} from './inner-assistant-fixture.mjs';import {createAssistant} from '../assistants/inner/runtime.mjs';import {reviewSystem,validReview} from '../assistants/inner/play-loop.mjs';import {createCaller} from '../experiments/inner-loop/tui-legacy/caller.mjs';
 if(!process.argv.includes('--execute'))throw Error('Explicit --execute required for paid integration.');
 const root=await mkdtemp(join(tmpdir(),'inner-play-paid-'));let app,calls=0;const trace=[];
 try{

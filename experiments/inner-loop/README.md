@@ -12,7 +12,7 @@ pi-chat
 
 ## 可复用的 TUI 扩展
 
-`extensions/inner-loop/` 保留历史适配器及共用预算/注意力组件；旧 Pi TUI 扩展入口：
+历史适配器已移到 `experiments/inner-loop/tui-legacy/`，不再放在 `extensions/`，因此不会被 Pi 自动加载。旧入口文件仍是：
 
 | 命令 | 当前语义 |
 | --- | --- |

@@ -3,8 +3,8 @@ import {existsSync,statSync,openSync,readSync,closeSync} from 'node:fs';
 import {ShadowController} from './controller.mjs';
 import {conversationalPrompts} from './conversation.mjs';
 import {observeTerminalAttention,isTerminalRelease} from './attention.mjs';
-import {generationInput} from '../../experiments/inner-loop/prompts.mjs';
-import {requestInputBound} from '../../experiments/inner-loop/budget.mjs';
+import {generationInput} from '../prompts.mjs';
+import {requestInputBound} from '../budget.mjs';
 
 // Auto is explicitly enabled by the user; inference and delivery have separate final gates.
 export function installTui(pi,call){

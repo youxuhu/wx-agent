@@ -15,8 +15,8 @@ const zero={input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:{input:
 try{
  const sm=sdk.SessionManager.create(root,join(root,'sessions'));
  sm.appendMessage({role:'assistant',content:[{type:'text',text:'Synthetic saved conversation.'}],api:'inner-local-api',provider:'inner-local',model:'conversation',stopReason:'stop',timestamp:Date.now(),usage:zero});
- await writeFile(extension,`import {installTui} from ${JSON.stringify(join(agentDir,'extensions/inner-loop/tui.mjs'))};
- import {createCaller} from ${JSON.stringify(join(agentDir,'extensions/inner-loop/caller.mjs'))};
+ await writeFile(extension,`import {installTui} from ${JSON.stringify(join(agentDir,'experiments/inner-loop/tui-legacy/tui.mjs'))};
+ import {createCaller} from ${JSON.stringify(join(agentDir,'experiments/inner-loop/tui-legacy/caller.mjs'))};
  import {ModelRuntime} from ${JSON.stringify(join(core,'dist/index.js'))};
  import {createAssistantMessageEventStream} from ${JSON.stringify(join(core,'node_modules/@earendil-works/pi-ai/dist/index.js'))};
  import {appendFileSync} from 'node:fs';

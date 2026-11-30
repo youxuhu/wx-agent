@@ -12,7 +12,9 @@ node --version
 pi --version
 ```
 
-当前参考 Node 22.23.2、Python 3、Git、rg。macOS PDF 使用系统 Swift/PDFKit；Linux/WSL 需要 poppler-utils（pdftoppm）。Excel 需要 xlsx；sandbox 需要 @anthropic-ai/sandbox-runtime，其 node_modules 没有提交，按扩展 README 安装并验证系统支持。依赖安装目录和版本以实际导入解析为准；不要复制其他机器的 node_modules。
+上面的 `1.4.0` 是上一次写入文档的安装钉，不是“两台机器当前都在跑这个版本”。2026-11-03 这台 macOS 实测为 Pi **1.7.0**、Node **v22.23.3**、终端 `Apple_Terminal`。WSL 那台没有在本次核对。新机器仍按钉安装，安装后把 `pi --version` 和 `node --version` 记下来；若与钉不同，先按维护手册验证，不要把未验证版本写成已验收。
+
+当前参考 Python 3、Git、rg。macOS PDF 使用系统 Swift/PDFKit；Linux/WSL 需要 poppler-utils（pdftoppm）。Excel 需要 xlsx；sandbox 需要 @anthropic-ai/sandbox-runtime，其 node_modules 没有提交，按扩展 README 安装并验证系统支持。依赖安装目录和版本以实际导入解析为准；不要复制其他机器的 node_modules。
 
 ## 2. 创建运行目录并安装精确插件
 
@@ -57,7 +59,7 @@ python3 scripts/maintain.py verify --root "$HOME/.pi/agent"
   的绝对路径（因此不随 PATH 变化）。它已被 gitignore，**不要**把逐机路径写进公共模板。
 - **手动兜底**（引导失败时）：`cd "$HOME/.pi/agent/lsp" && npm ci --legacy-peer-deps`，随后 `/reload`。
 - **SDK 解析**：扩展与 `scripts/test.py` 需要能解析 `@earendil-works/{pi-tui,pi-ai,pi-agent-core}`、`typebox`、
-  `jiti`。它们随 Pi 核心安装，软链到运行目录即可（版本必须与核心一致，本机为 1.4.0）：
+  `jiti`。它们随 Pi 核心安装，软链到运行目录即可（版本必须与**该机实际**核心一致，不要照拷另一台的软链）：
 
 ```sh
 CORE="$(npm root -g)/@earendil-works/pi-coding-agent/node_modules"
@@ -79,3 +81,23 @@ for m in typebox jiti; do ln -sfn "$CORE/$m" "$HOME/.pi/agent/node_modules/$m"; 
 | 维护策略 | sessions、checkpoint-v2、verification、outputs、handoffs、缓存、备份、maintenance-lock |
 
 测试通过 helpers.mjs 自动定位 Pi SDK/Jiti/TUI，不再绑定原开发机路径或临时候选包。特殊安装可设置 PI_CORE_DIR；测试运行目录可用 PI_TEST_AGENT_DIR 指定，LSP 测试使用该目录的 pi-lsp.json。measure.mjs 仍依赖实际安装插件及模型环境，不是独立通用基准。不能将这套文档理解为已在 Windows 原生、macOS、所有 Linux 发行版全面验收。
+
+## 5. 终端看图、批注与 WSL
+
+2026-11-03 只在这台 macOS 上核对了终端环境，并检索了公开插件说明。**没有登录另一台 WSL，也没有在任何机器上安装或跑通下面这些看图插件。**
+
+| 事实 | 状态 |
+|---|---|
+| 这台终端 | `TERM_PROGRAM=Apple_Terminal`。它没有 Kitty / iTerm2 图形协议，也没有 Sixel |
+| Pi 自带内联图 | 只认 `kitty` 和 `iterm2`（`terminal.images` 或 `PI_IMAGE_PROTOCOL`）。终端不支持时不要强开 |
+| 公开看图插件 | `pi-imgcat`、`pi-image-preview`、`pi-show-image`、`pi-imgview`、`pi-facelift`。只负责显示，没有鼠标拖框批注 |
+| 批注 | 未找到终端内拖框插件。标注仍用系统预览或编辑器，再把文件交给 Pi |
+
+WSL 不是终端。能不能看图取决于 Windows 那一层：
+
+- 文档已记录的 WSL 验收只覆盖 2026-11-02 的离线运行时回归（当时 Pi 1.4.0）。没有测过内联图、批注或真实桌面操作。
+- Windows Terminal 从 Preview 1.22 起支持 Sixel（微软官方博客，2024-08-27）。`pi-imgcat` 说明称 Windows Terminal 可用 Sixel，其它终端退化成字符块；真正 Sixel 还可能要额外的 Windows 侧模块。这是上游说明，不是本仓库在 WSL 上的实测。
+- 老的 WSL 控制台、VS Code 集成终端，不要假设能画出图。
+- 鼠标拖框批注在 WSL 也没有现成插件。不要为此另做一套终端画布。
+
+到 WSL 那台上，先记这几项再决定要不要装看图插件：`pi --version`、`node --version`、`echo "$WSL_DISTRO_NAME"`、`echo "$WT_SESSION"`、`echo "$TERM_PROGRAM"`。`WT_SESSION` 有值才说明外面是 Windows Terminal。

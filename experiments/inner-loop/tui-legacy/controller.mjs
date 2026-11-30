@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
-import {Episode, explore} from '../../experiments/inner-loop/state.mjs';
-import {generateSystem, plainSystem, generationInput, decisionInput} from '../../experiments/inner-loop/prompts.mjs';
+import {Episode, explore} from '../state.mjs';
+import {generateSystem, plainSystem, generationInput, decisionInput} from '../prompts.mjs';
 
 // Bounded shadow inference. TUI delivery and explicit material selection live in tui.mjs.
 export class ShadowController {

@@ -28,7 +28,7 @@
 | llm-speed | 英文三行 footer、宽度适配、缓存统计和监督状态 |
 | runtime-support | 证据和诊断入口，不执行隐式模型审计 |
 | plan-switch | 简短 Plan/Build guidance 和运行时写入限制；Plan 禁用 LSP 修复 |
-| tool-awareness | 空适配入口；不再重复注入工具列表 |
+| tool-awareness | 已删除。工具列表由 Pi 自己公布，不再保留空扩展 |
 | computer-use | WSL/Windows/macOS 桌面适配；详细流程在 Skill |
 | read-pdf / read-xlsx | PDF 渲染/缓存和表格读取 |
 | sandbox / policy | 操作系统约束与工具调用规则；平台能力分别验证 |

@@ -14,8 +14,8 @@ let output='';const wait=async f=>{for(let i=0;i<1500;i++){if(await f())return;a
 try{
  const sm=sdk.SessionManager.create(root,join(root,'sessions'));
  sm.appendMessage({role:'assistant',content:[{type:'text',text:'Synthetic saved conversation.'}],api:'openai-completions',provider:'deepseek',model:'deepseek-flash',stopReason:'stop',timestamp:Date.now(),usage:{input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}});
- await writeFile(extension,`import {installTui} from ${JSON.stringify(join(agentDir,'extensions/inner-loop/tui.mjs'))};
- import {createCaller} from ${JSON.stringify(join(agentDir,'extensions/inner-loop/caller.mjs'))};
+ await writeFile(extension,`import {installTui} from ${JSON.stringify(join(agentDir,'experiments/inner-loop/tui-legacy/tui.mjs'))};
+ import {createCaller} from ${JSON.stringify(join(agentDir,'experiments/inner-loop/tui-legacy/caller.mjs'))};
  import {ModelRuntime} from ${JSON.stringify(join(core,'dist/index.js'))};
  import {appendFileSync} from 'node:fs';
  export default function(pi){let runtime;const real=createCaller(()=>runtime??=ModelRuntime.create({authPath:${JSON.stringify(join(agentDir,'auth.json'))},allowModelNetwork:false}),${JSON.stringify(agentDir)});

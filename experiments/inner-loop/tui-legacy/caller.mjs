@@ -1,9 +1,9 @@
 import {mkdir,readFile,writeFile,rename,open,unlink} from 'node:fs/promises';
 import {join} from 'node:path';
-import {Budget,requestInputBound} from '../../experiments/inner-loop/budget.mjs';
-import {parseJSON} from '../../experiments/inner-loop/measure.mjs';
-import protocol from '../../experiments/inner-loop/protocol.json' with {type:'json'};
-import summary from '../../experiments/inner-loop/evidence/summary.json' with {type:'json'};
+import {Budget,requestInputBound} from '../budget.mjs';
+import {parseJSON} from '../measure.mjs';
+import protocol from '../protocol.json' with {type:'json'};
+import summary from '../evidence/summary.json' with {type:'json'};
 
 // The frozen study is never written. Every new request inherits its spent budget.
 export function createCaller(runtime,agentDir){

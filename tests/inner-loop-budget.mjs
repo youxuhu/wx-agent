@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {createCaller} from '../extensions/inner-loop/caller.mjs';
+import {createCaller} from '../experiments/inner-loop/tui-legacy/caller.mjs';
 const root=await mkdtemp(join(tmpdir(),'inner-budget-'));
 const ledger=join(root,'outputs/inner-loop-integration/budget.json');
 let requests=0;

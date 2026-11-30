@@ -27,6 +27,8 @@ python3 scripts/maintain.py verify --root "$HOME/.pi/agent"
 
 上游插件继续跟随发布，但运行配置不直接追 latest。每两周人工查看候选是建议，不是后台定时任务。`/updates` 看缓存；`/updates check` 或 `maintain.py update-check` 只读 registry，不安装。
 
+2026-11-03 这台 macOS 的 `pi` 已是 1.7.0，文档钉和 2026-11-02 的 WSL 验收仍是 1.4.0。先把两台的 `pi --version` 对齐，再决定是验证后改钉，还是把本机固定回已验收版本。不要一边文档写 1.4.0，一边终端已经在跑未验证的核心。`pi-subagents` 补丁仍绑 0.84.0；核心大版本变了不能删掉 hash 硬套。
+
 升级一次一组耦合组件：隔离下载候选 → 阅读变更/peer 依赖 → 验证公开 API 和配置 → 重放补丁 → 关键回归 → 保存结果 → 切换版本 → 保留上一组合。RPIV 系列共同验证；Pi 核心需同时检查 pi-ai/pi-tui/pi-agent-core 与 Node。
 
 subagents 当前仅支持 0.84.0 指定 chunk 和原始 SHA256。漂移被拒绝时，先确认上游变化，不删除 hash 校验硬套补丁。上游公开 watchdog 状态接口可用后，迁移桥并删除生成 chunk 补丁。`patches/WATCHDOG-API.md` 仅是本地接口提案，没有对外发送。

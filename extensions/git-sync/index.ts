@@ -7,7 +7,8 @@ export default function sync(pi:ExtensionAPI){let busy=false;let alive=true;
  async function cycle(ctx:ExtensionContext,manual=false){if(busy)return;busy=true;try{
   await git(['remote','get-url','origin']);await git(['fetch','origin']);
   const branch=await git(['symbolic-ref','--quiet','--short','HEAD']);
-  if(manual&&(await git(['status','--porcelain']))){await git(['add','-A']);await git(['commit','-m',`sync: agent configuration ${new Date().toISOString()}`])}
+  const dirty=await git(['status','--porcelain']);
+  if(manual&&dirty){ctx.ui.notify('有未提交改动，已停止自动提交。请自行选择文件后再同步，不会执行 git add -A。','warning');return}
   const [ahead,behind]=(await git(['rev-list','--left-right','--count',`HEAD...origin/${branch}`])).split(/\s+/).map(Number);
   if(ahead)await git(['push','origin',branch]);
   if(behind&&alive&&ctx.hasUI){if(await ctx.ui.confirm('Sync pi config?',`Remote has ${behind} new commits. Pull with ff-only?`)){if(await git(['status','--porcelain']))throw new Error('Working tree is modified; commit before pulling');await git(['pull','--ff-only','origin',branch]);ctx.ui.notify('Config updated. Run /reload to apply.','info')}}
@@ -15,5 +16,5 @@ export default function sync(pi:ExtensionAPI){let busy=false;let alive=true;
  }catch(e){if(manual&&alive)ctx.ui.notify(`Config sync failed: ${e instanceof Error?e.message:String(e)}`,'warning')}finally{busy=false}}
  pi.on('session_start',(_e,ctx)=>{alive=true;void cycle(ctx)});
  pi.on('session_shutdown',()=>{alive=false});
- pi.registerCommand('git-sync',{description:'Fetch, commit local config, push through secret checks, and offer ff-only pull',handler:(_args,ctx)=>cycle(ctx,true)});
+ pi.registerCommand('git-sync',{description:'Fetch and push existing commits; refuse to auto-commit a dirty tree',handler:(_args,ctx)=>cycle(ctx,true)});
 }

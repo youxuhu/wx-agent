@@ -3,7 +3,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {sdk} from './helpers.mjs';
-import {installTui} from '../extensions/inner-loop/tui.mjs';
+import {installTui} from '../experiments/inner-loop/tui-legacy/tui.mjs';
 const root=await mkdtemp(join(tmpdir(),'inner-tui-sdk-'));
 let session,core,calls=0,editor='',rawInput,resolveCall,delay=false;
 const statuses=[];
