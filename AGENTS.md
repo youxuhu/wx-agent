@@ -2,6 +2,14 @@
 
 ## Change memory
 
+- [目的] 按 computer-use 计划补可测的观察和 macOS 动作，不新增依赖。
+  做法：离线测试分级/坐标/滚动方向/渲染上限；wait until stable 超时失败；拖拽、悬停、中键、滚进视野；窗口和显示器截图不改主屏点击坐标。
+  - issue: Windows 仍没有这些新动作和控件树，调用会明确失败。Linux 仍是 stub。
+
+- [目的] 按 AI 审查指导书对 TestPort 三份报告做一致性检查并交可见修订。
+  做法：原件不改，副本在 实验-AI审查/修订稿/；Word 审阅修订写入已核对改动，提交表为待确认小组_待确认学号_待确认姓名_一致性检查提交表.docx。
+- issue: 小组名单、2026年3月截止日期、概念类字段表未改，因为三份原文不能核实；打开修订稿若为无标记，需在审阅中改成所有标记。
+
 - [目的] 收紧已有同步和扩展加载，不新增看图或群聊。
   做法：`/git-sync` 遇未提交改动即停止，不再 `git add -A`；删除空的 `tool-awareness`；旧 inner-loop 原型移到 `experiments/inner-loop/tui-legacy/`。
   - issue: `maintain.py install` 仍要求 Pi 1.4.0，本机已是 1.7.0，隔离安装测试会在预检失败，不是这次删除扩展造成的。

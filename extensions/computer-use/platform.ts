@@ -16,6 +16,7 @@ export interface Rect {
 
 export interface WindowInfo {
 	pid: number; // owning process id
+	windowId?: number; // platform window number, when the backend can name one
 	title: string;
 	appName: string; // owning application
 	bounds: Rect; // global screen (logical) coordinates
@@ -71,9 +72,12 @@ export interface PlatformAdapter {
 	listApps(): Promise<{ name: string; bundleId: string; path: string }[]>;
 	/** Main display raster size of the last/current capture and logical size, for Retina conversion. */
 	screenSize(): Promise<{ raster: { width: number; height: number }; logical: { width: number; height: number } }>;
-	screenshot(): Promise<ScreenshotResult>;
+	screenshot(opts?: { windowId?: number; display?: number }): Promise<ScreenshotResult>;
 	listWindows(): Promise<WindowInfo[]>;
 	moveAndClick(p: Point, button: "left" | "right", double?: boolean): Promise<void>;
+	drag?(from: Point, to: Point): Promise<void>;
+	hover?(p: Point): Promise<void>;
+	middleClick?(p: Point): Promise<void>;
 	typeText(t: string): Promise<void>;
 	pressKey(combo: string): Promise<void>;
 	scroll(d: "up" | "down", amount: number, at?: Point): Promise<void>;

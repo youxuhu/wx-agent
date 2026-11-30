@@ -33,7 +33,12 @@ right_click           右键单击
 type   + text         键入文本，产生真实键盘事件（CGEvent 通道，IME 免疫，与物理输入等效）；换行=Return
 key    + text         组合键，如 "cmd+c" / "enter" / "tab"
 scroll + up|down      滚轮滚动，amount 默认 3
-wait   + ms           等待 100..10000 毫秒（不产生观察）
+wait   + ms           等待 100..10000 毫秒。until:"stable" 时控件树指纹连续两次相同才返回，超时是失败不是成功
+drag                  从 element/x,y 拖到 toElement/toX,toY
+hover / middle_click  悬停或中键。Windows 没有这两项时会明确失败
+scroll_into_view      目标在主屏外时最多滚 3 次；左右出界会失败
+screenshot + window   按 list_windows 的窗口号截窗口。这张图不能当点击坐标
+screenshot + display  按显示器编号截图，1 是主屏
 list_windows          仅窗口清单（不截图）
 activate + app        打开/切换 App 一步到位：未运行自动启动，最小化自动恢复，置顶；返回 full 观察。
                       名字解析失败时，错误返回值直接内嵌全部已安装应用名单——当场匹配
@@ -162,9 +167,12 @@ export function formatObservation(opts: {
 		parts.push(`共 ${obs.treeNodeCount ?? 0} 节点，截图省略（action:"screenshot" 可随时获取）`);
 	} else {
 		if (obs.screenshot) parts.push(`screenshot: ${obs.screenshot.width}x${obs.screenshot.height} raster 系（x/y 参数以此为权威）`);
-		parts.push(`windows: ${obs.windows.map((w) => `${w.appName}${w.isFocused ? "*" : ""}`).join(", ") || "none"}`);
+		parts.push(`windows: ${obs.windows.map((w) => `${w.appName}${w.windowId !== undefined ? "#" + w.windowId : ""}${w.isFocused ? "*" : ""}`).join(", ") || "none"}`);
 	}
 	parts.push(blocked);
+	if (typeof obs.pendingVerification === "boolean") parts.push(`pendingVerification: ${obs.pendingVerification}`);
+	if (obs.captureNote) parts.push(`capture: ${obs.captureNote}`);
+	if (obs.wait) parts.push(`wait: stable=${obs.wait.stable} polls=${obs.wait.polls} fingerprint=${obs.wait.fingerprint || "none"}`);
 	return parts.join("\n");
 }
 

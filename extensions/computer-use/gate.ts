@@ -17,6 +17,7 @@ export interface WidgetNode {
 	label: string; // visible text/title, truncated to 80 chars
 	value?: string;
 	center: { x: number; y: number }; // LOGICAL screen coordinates (v3.1 §3)
+	bounds?: { x: number; y: number; width: number; height: number };
 	clickable: boolean;
 	focused: boolean;
 	children: WidgetNode[];
@@ -117,6 +118,9 @@ export function mergeRawAx(raw: RawAxNode, maxNodes = 400): WidgetNode | null {
 				x: Math.round((n.x ?? 0) + (n.w ?? 0) / 2),
 				y: Math.round((n.y ?? 0) + (n.h ?? 0) / 2),
 			},
+			bounds: typeof n.w === "number" && typeof n.h === "number"
+				? { x: Math.round(n.x ?? 0), y: Math.round(n.y ?? 0), width: Math.round(n.w), height: Math.round(n.h) }
+				: undefined,
 			clickable,
 			focused: Boolean(n.focused),
 			children: [],
@@ -223,6 +227,9 @@ export interface Observation {
 	blocked: BlockInfo | null;
 	stateHash: string; // 16-hex dHash of the screenshot; tree fingerprint when no screenshot
 	frontApp?: { appName: string; bundleId: string } | null; // B3 front application
+	pendingVerification?: boolean; // last mutating action has no later full observation
+	wait?: { stable: boolean; polls: number; fingerprint: string };
+	captureNote?: string; // window/display capture is not the main-screen click space
 }
 
 /** Detects blocked conditions per PLAN §5.5 (deterministic, no model involvement). */
@@ -255,6 +262,31 @@ export function detectBlocked(input: {
 
 export function windowKey(w: WindowInfo): string {
 	return `${w.appName}::${w.title}`;
+}
+
+/** Raster pixels from a full screenshot to logical screen points. Widget centers are already logical. */
+export function rasterToLogical(
+	p: { x: number; y: number },
+	raster: { width: number; height: number },
+	logical: { width: number; height: number },
+): { x: number; y: number } {
+	const rw = raster.width || 1;
+	const rh = raster.height || 1;
+	const lw = logical.width || rw;
+	const lh = logical.height || rh;
+	return { x: Math.round(p.x * (lw / rw)), y: Math.round(p.y * (lh / rh)) };
+}
+
+/** Which way to scroll so a widget bounds rectangle meets the logical screen. null means already visible. */
+export function scrollDirection(
+	bounds: { x: number; y: number; width: number; height: number },
+	screen: { width: number; height: number },
+): "up" | "down" | "left" | "right" | null {
+	if (bounds.y + bounds.height <= 0) return "up";
+	if (bounds.y >= screen.height) return "down";
+	if (bounds.x + bounds.width <= 0) return "left";
+	if (bounds.x >= screen.width) return "right";
+	return null;
 }
 
 /**

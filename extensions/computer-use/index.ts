@@ -17,6 +17,8 @@ import {
 	findElement,
 	decideLevel,
 	detectBlocked,
+	rasterToLogical as rasterPoint,
+	scrollDirection,
 	treeChangedFraction,
 	treeFingerprint,
 	treeSample,
@@ -30,7 +32,7 @@ import { BRIEFING, formatNotice, formatObservation, MANUAL } from "./ui";
 
 type Result = Array<TextContent | ImageContent>;
 
-const MUTATING = new Set(["left_click", "double_click", "right_click", "type", "key", "scroll", "activate"]);
+const MUTATING = new Set(["left_click", "double_click", "right_click", "middle_click", "hover", "drag", "type", "key", "scroll", "scroll_into_view", "activate"]);
 const REPEAT_WINDOW_MS = 3_000; // PLAN §1.2: same (action,target) within 3s ⇒ minimal
 const HEARTBEAT_ACTIONS = 10; // PLAN §1.2: ≥10 actions since last full ⇒ full
 
@@ -58,6 +60,7 @@ interface SessionState {
 	lastRepeatAt: number;
 	lastFullLogical: { width: number; height: number }; // logical size of the last full screenshot
 	appListCache: { name: string; bundleId: string; path: string }[] | null; // v3.6: installed apps, fetched once per session
+	pendingVerification: boolean;
 }
 
 const state: SessionState = {
@@ -65,6 +68,7 @@ const state: SessionState = {
 	controller: new ProgressController(),
 	cfg: loadConfig(),
 	appListCache: null,
+	pendingVerification: false,
 	lastHash: null,
 	lastWindows: [],
 	knownWindows: null,
@@ -109,11 +113,18 @@ function err(text: string): { content: Result; isError: true } {
  * widget-tree centers are already logical (v3.1 §3 coordSpace) and must not be converted.
  */
 function rasterToLogical(p: Point): Point {
-	const rw = state.lastRaster.width || 1;
-	const lw = state.lastLogical.width || rw;
-	const rh = state.lastRaster.height || 1;
-	const lh = state.lastLogical.height || rh;
-	return { x: Math.round(p.x * (lw / rw)), y: Math.round(p.y * (lh / rh)) };
+	return rasterPoint(p, state.lastRaster, state.lastLogical);
+}
+
+function findIndexed(root: WidgetNode | null, index: number): WidgetNode | undefined {
+	let found: WidgetNode | undefined;
+	const walk = (n: WidgetNode): void => {
+		if (found || !n) return;
+		if (n.index === index) found = n;
+		else n.children.forEach(walk);
+	};
+	if (root) walk(root);
+	return found;
 }
 
 /** Element index → logical point (tree coordSpace). No raster conversion (PLAN §3). */
@@ -163,9 +174,13 @@ export default function computerUse(pi: ExtensionAPI): void {
 				Type.Literal("left_click"),
 				Type.Literal("double_click"),
 				Type.Literal("right_click"),
+				Type.Literal("middle_click"),
+				Type.Literal("hover"),
+				Type.Literal("drag"),
 				Type.Literal("type"),
 				Type.Literal("key"),
 				Type.Literal("scroll"),
+				Type.Literal("scroll_into_view"),
 				Type.Literal("wait"),
 				Type.Literal("list_windows"),
 				Type.Literal("list_apps"),
@@ -173,8 +188,16 @@ export default function computerUse(pi: ExtensionAPI): void {
 				Type.Literal("help"),
 			]),
 			element: Type.Optional(Type.Number({ description: "Widget index from the last tree (preferred)" })),
+			elementName: Type.Optional(Type.String({ description: "Widget label from the last tree" })),
+			toElement: Type.Optional(Type.Number({ description: "drag destination widget index" })),
+			toElementName: Type.Optional(Type.String({ description: "drag destination widget label" })),
+			toX: Type.Optional(Type.Number({ description: "drag destination x in the last screenshot raster" })),
+			toY: Type.Optional(Type.Number({ description: "drag destination y in the last screenshot raster" })),
 			x: Type.Optional(Type.Number({ description: "Pixel x in last screenshot raster (fallback)" })),
 			y: Type.Optional(Type.Number({ description: "Pixel y in last screenshot raster (fallback)" })),
+			window: Type.Optional(Type.Number({ description: "screenshot: platform window id from list_windows" })),
+			display: Type.Optional(Type.Number({ description: "screenshot: display number, 1 is main" })),
+			until: Type.Optional(Type.Literal("stable", { description: "wait: return when the widget-tree fingerprint repeats" })),
 			text: Type.Optional(Type.String({ description: 'type: text; key: combo like "cmd+c"' })),
 			app: Type.Optional(Type.String({ description: "activate: app name or bundleId" })),
 			direction: Type.Optional(Type.Union([Type.Literal("up"), Type.Literal("down")])),
@@ -264,6 +287,27 @@ export default function computerUse(pi: ExtensionAPI): void {
 					}
 					case "wait": {
 						const ms = Math.min(10_000, Math.max(100, Math.floor(params.ms ?? 1000)));
+						if (params.until === "stable") {
+							if (!adapter.a11yTree) return err("wait until stable requires an accessibility tree; this platform has none");
+							const deadline = Date.now() + ms;
+							let prev = "";
+							let last = "";
+							let polls = 0;
+							let stable = false;
+							while (Date.now() < deadline) {
+								try { last = treeFingerprint(await adapter.a11yTree()); } catch { last = ""; }
+								polls += 1;
+								if (polls >= 2 && last !== "" && last === prev) { stable = true; break; }
+								prev = last;
+								const left = deadline - Date.now();
+								if (left <= 0) break;
+								await new Promise((r) => setTimeout(r, Math.min(200, left)));
+							}
+							const fact = `stable=${stable} polls=${polls} fingerprint=${last || "none"} timeoutMs=${ms}`;
+							if (!stable) return err(`wait until stable did not settle. ${fact}`);
+							target = fact;
+							break;
+						}
 						await new Promise((r) => setTimeout(r, ms));
 						break;
 					}
@@ -293,12 +337,64 @@ export default function computerUse(pi: ExtensionAPI): void {
 					}
 					case "left_click":
 					case "double_click":
-					case "right_click": {
+					case "right_click":
+					case "middle_click":
+					case "hover":
+					case "drag": {
 						const t = resolveTarget();
 						if ("error" in t) return err(t.error);
 						target = t.target;
-						// PLAN §3: convert ONLY raster-space input; logical (element) points go through untouched.
-						await adapter.moveAndClick(t.space === "raster" ? rasterToLogical(t.point) : t.point, action === "right_click" ? "right" : "left", action === "double_click");
+						const point = t.space === "raster" ? rasterToLogical(t.point) : t.point;
+						if (action === "hover") {
+							if (!adapter.hover) return err("hover is not available on this platform");
+							await adapter.hover(point);
+						} else if (action === "middle_click") {
+							if (!adapter.middleClick) return err("middle_click is not available on this platform");
+							await adapter.middleClick(point);
+						} else if (action === "drag") {
+							if (!adapter.drag) return err("drag is not available on this platform");
+							const saved = { element: params.element, elementName: params.elementName, x: params.x, y: params.y };
+							params.element = params.toElement;
+							params.elementName = params.toElementName;
+							params.x = params.toX;
+							params.y = params.toY;
+							const to = resolveTarget();
+							params.element = saved.element;
+							params.elementName = saved.elementName;
+							params.x = saved.x;
+							params.y = saved.y;
+							if ("error" in to) return err(`drag destination: ${to.error}`);
+							await adapter.drag(point, to.space === "raster" ? rasterToLogical(to.point) : to.point);
+							target = `${t.target}->${to.target}`;
+						} else {
+							await adapter.moveAndClick(point, action === "right_click" ? "right" : "left", action === "double_click");
+						}
+						break;
+					}
+					case "scroll_into_view": {
+						const t = resolveTarget();
+						if ("error" in t) return err(t.error);
+						if (!state.lastLogical.width || !state.lastLogical.height) return err("scroll_into_view needs a prior full observation so the logical screen size is known");
+						const current = params.elementName !== undefined ? findElement(state.lastTree, params.elementName)?.node : params.element !== undefined ? findIndexed(state.lastTree, Math.floor(params.element)) : undefined;
+						if (!current?.bounds) return err("scroll_into_view needs a widget with bounds from the last accessibility tree");
+						let dir = scrollDirection(current.bounds, state.lastLogical);
+						if (dir === "left" || dir === "right") return err(`element is off the ${dir} edge; only vertical scroll_into_view is implemented`);
+						let steps = 0;
+						while (dir === "up" || dir === "down") {
+							if (steps >= 3) return err(`scroll_into_view still outside after 3 scrolls (${dir}) target=${t.target}`);
+							await adapter.scroll(dir, Math.max(1, Math.floor(params.amount ?? 3)), t.space === "raster" ? rasterToLogical(t.point) : t.point);
+							steps += 1;
+							if (!adapter.a11yTree) break;
+							const tree = await adapter.a11yTree();
+							if (!tree) break;
+							state.lastTree = tree;
+							state.widgetIndex = buildWidgetIndex(tree);
+							const next = params.elementName !== undefined ? findElement(tree, params.elementName)?.node : params.element !== undefined ? findIndexed(tree, Math.floor(params.element)) : undefined;
+							if (!next?.bounds) break;
+							dir = scrollDirection(next.bounds, state.lastLogical);
+							if (dir === "left" || dir === "right") return err(`element moved off the ${dir} edge; only vertical scroll_into_view is implemented`);
+						}
+						target = t.target;
 						break;
 					}
 					case "type": {
@@ -332,6 +428,8 @@ export default function computerUse(pi: ExtensionAPI): void {
 						await adapter.scroll(direction, amount, at);
 						break;
 					}
+					default:
+						return err(`computer: unsupported action ${action}`);
 				}
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e);
@@ -340,13 +438,14 @@ export default function computerUse(pi: ExtensionAPI): void {
 
 			// 5. tiered observation (PLAN §1)
 			let obs: Observation;
-			if (action === "wait") {
+			if (action === "wait" && params.until !== "stable") {
 				obs = {
 					level: "minimal",
 					coordSpace: "logical",
 					windows: state.lastWindows,
 					blocked: null,
 					stateHash: state.lastHash ?? "",
+					pendingVerification: state.pendingVerification,
 				};
 			} else {
 				try {
@@ -409,21 +508,28 @@ export default function computerUse(pi: ExtensionAPI): void {
 						obs.treeNodeCount = sample.count;
 					}
 					if (decision.level === "full") {
-						const shot = await adapter.screenshot();
-						state.lastRaster = { width: shot.width, height: shot.height };
-						try {
-							const ss = await adapter.screenSize();
-							state.lastLogical = ss.logical;
-							state.lastFullLogical = ss.logical;
-						} catch {
-							/* keep previous logical size */
+						const targeted = action === "screenshot" && (params.window !== undefined || params.display !== undefined);
+						const shot = await adapter.screenshot(targeted ? { windowId: params.window, display: params.display } : undefined);
+						if (!targeted) {
+							state.lastRaster = { width: shot.width, height: shot.height };
+							try {
+								const ss = await adapter.screenSize();
+								state.lastLogical = ss.logical;
+								state.lastFullLogical = ss.logical;
+							} catch {
+								/* keep previous logical size */
+							}
+							obs.coordSpace = "raster";
+						} else {
+							obs.captureNote = params.window !== undefined
+								? `window ${Math.floor(params.window)}; this image is not the click coordinate space`
+								: `display ${Math.floor(params.display ?? 0)}; x/y clicks still use the main-display raster`;
 						}
 						obs.screenshot = {
 							base64: shot.jpeg.toString("base64"),
 							width: shot.width,
 							height: shot.height,
 						};
-						obs.coordSpace = "raster";
 						obs.stateHash = shot.hash;
 						state.actionsSinceFull = 0;
 					} else {
@@ -467,6 +573,9 @@ export default function computerUse(pi: ExtensionAPI): void {
 			}
 			state.prevBlocked = obs.blocked !== null;
 			state.round += 1;
+			if (MUTATING.has(action)) state.pendingVerification = true;
+			if (obs.level === "full") state.pendingVerification = false;
+			obs.pendingVerification = state.pendingVerification;
 
 			// 7. assemble multimodal result (L1 briefing prepended once per session, PLAN §4.3)
 			let text = formatObservation({

@@ -69,8 +69,9 @@ let list = (CGWindowListCopyWindowInfo(opts, kCGNullWindowID) as? [[String: Any]
     let owner = w[kCGWindowOwnerName as String] as? String ?? ""
     let title = w[kCGWindowName as String] as? String ?? ""
     let pid = w[kCGWindowOwnerPID as String] as? Int ?? -1
+    let wid = w[kCGWindowNumber as String] as? Int ?? -1
     out.append([
-      "pid": pid, "title": title, "appName": owner,
+      "pid": pid, "id": wid, "title": title, "appName": owner,
       "x": Double(x), "y": Double(y), "width": Double(wd), "height": Double(ht),
     ])
   }
@@ -85,7 +86,7 @@ interface WindowsProbe {
 	frontPid: number;
 	frontApp: string;
 	frontBundleId: string;
-	windows: Array<{ pid: number; title: string; appName: string; x: number; y: number; width: number; height: number }>;
+	windows: Array<{ pid: number; id?: number; title: string; appName: string; x: number; y: number; width: number; height: number }>;
 }
 
 /**
@@ -374,7 +375,7 @@ export function createAdapter(): PlatformAdapter {
 	 * hash + report the SCALED raster dims — the model's coordinate system is the
 	 * returned image, so width/height must describe what the model actually sees.
 	 */
-	async function takeScreenshot(): Promise<ScreenshotResult> {
+	async function takeScreenshot(opts?: { windowId?: number; display?: number }): Promise<ScreenshotResult> {
 		const m = await nut();
 		// Logical main-display size (nut.js reports points on macOS, not pixels).
 		let logicalW = 0;
@@ -388,13 +389,19 @@ export function createAdapter(): PlatformAdapter {
 		const dir = mkdtempSync(join(tmpdir(), "cua-shot-"));
 		try {
 			let file: string;
+			const targeted = Boolean(opts?.windowId || opts?.display);
 			try {
+				if (targeted) throw new Error("use screencapture for a named window or display");
 				file = await m.screen.capture("shot", m.FileType.PNG, dir);
 			} catch {
 				// macOS 15+ obsoleted CGDisplayCreateImage, which libnut uses — fall back to
 				// the system screencapture(1) CLI (same Screen Recording permission).
 				file = join(dir, "shot.png");
-				const cap = spawnSync("screencapture", ["-x", "-t", "png", file], { timeout: SWIFT_TIMEOUT_MS });
+				const args = ["-x", "-t", "png"];
+				if (opts?.windowId) args.unshift("-o", "-l", String(Math.floor(opts.windowId)));
+				else if (opts?.display) args.unshift("-D", String(Math.floor(opts.display)));
+				args.push(file);
+				const cap = spawnSync("screencapture", args, { timeout: SWIFT_TIMEOUT_MS });
 				if (cap.status !== 0) throw new Error(`screenshot failed: nut.capture + screencapture both unavailable`);
 			}
 			const { default: Jimp } = await import("jimp");
@@ -421,7 +428,7 @@ export function createAdapter(): PlatformAdapter {
 		mouseKeyboard: true,
 		a11y: true, // §3 Swift AX widget tree (logical screen coordinates)
 		clipboard: true,
-		notes: [],
+		notes: ["Default screenshot is the main display only. Use screenshot display:N or window:<id> from list_windows for another surface. Window images are not the click coordinate space."],
 	};
 
 	return {
@@ -440,8 +447,8 @@ export function createAdapter(): PlatformAdapter {
 			return { raster: { ...lastRaster }, logical: { ...lastLogical } };
 		},
 
-		async screenshot(): Promise<ScreenshotResult> {
-			return takeScreenshot();
+		async screenshot(opts?: { windowId?: number; display?: number }): Promise<ScreenshotResult> {
+			return takeScreenshot(opts);
 		},
 
 		async listWindows(): Promise<WindowInfo[]> {
@@ -450,6 +457,7 @@ export function createAdapter(): PlatformAdapter {
 				pid: r.pid,
 				title: r.title,
 				appName: r.appName,
+				windowId: typeof r.id === "number" && r.id >= 0 ? r.id : undefined,
 				bounds: { x: r.x, y: r.y, width: r.width, height: r.height },
 				// B3 (PLAN §2.3): focus is decided ONLY by pid === frontPid.
 				isFocused: r.pid === probe.frontPid,
@@ -538,6 +546,25 @@ export function createAdapter(): PlatformAdapter {
 			const btn = button === "right" ? m.Button.RIGHT : m.Button.LEFT;
 			if (double) await m.mouse.doubleClick(btn);
 			else await m.mouse.click(btn);
+		},
+
+		async hover(p: Point): Promise<void> {
+			const m = await nut();
+			await m.mouse.setPosition(new m.Point(Math.round(p.x), Math.round(p.y)));
+		},
+
+		async middleClick(p: Point): Promise<void> {
+			const m = await nut();
+			await m.mouse.setPosition(new m.Point(Math.round(p.x), Math.round(p.y)));
+			await m.mouse.click(m.Button.MIDDLE);
+		},
+
+		async drag(from: Point, to: Point): Promise<void> {
+			const m = await nut();
+			const start = new m.Point(Math.round(from.x), Math.round(from.y));
+			const end = new m.Point(Math.round(to.x), Math.round(to.y));
+			await m.mouse.setPosition(start);
+			await m.mouse.drag(m.straightTo(end));
 		},
 
 /**
