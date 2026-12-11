@@ -60,6 +60,18 @@
       "match": "/home/revy/.codex/config.toml",
       "action": "allow",
       "reason": "always-allow from prompt"
+    },
+    {
+      "tool": "write",
+      "match": "/home/revy/.m2/settings.xml",
+      "action": "allow",
+      "reason": "always-allow from prompt"
+    },
+    {
+      "tool": "edit",
+      "match": "/home/revy/软件设计模式/AGENTS.md",
+      "action": "allow",
+      "reason": "always-allow from prompt"
     }
   ]
 }
